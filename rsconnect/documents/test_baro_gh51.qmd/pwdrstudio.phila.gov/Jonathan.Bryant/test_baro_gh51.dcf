@@ -1,0 +1,15 @@
+name: test_baro_gh51
+title: test_baro_gh51
+username: Jonathan.Bryant
+account: Jonathan.Bryant
+server: pwdrstudio.phila.gov
+envVars: mars_pwd, mars_uid
+hostUrl: https://pwdrstudio.phila.gov/__api__
+appId: 679
+bundleId: 5185
+url: https://pwdrstudio.phila.gov/content/a24df720-3501-44a0-b092-2a581d93b150/
+version: 1
+quarto_version: 1.9.38
+quarto_engines: knitr
+asMultiple: FALSE
+asStatic: FALSE

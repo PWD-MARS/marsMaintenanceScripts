@@ -1,8 +1,12 @@
 ---
-title: "test_baro"
-format: html
-editor: visual
+title: "Maintenance Script Report: Update Baro Tables"
+author:
+- Monica Gucciardi
+- Updating baro and baro_rawfile
+date: "`r lubridate::now()`"
+output: html_document
 ---
+
 ```{r setup, include=FALSE}
 #Dplyr stuff
 library(magrittr)
@@ -16,20 +20,8 @@ library(pool)
 library(knitr)
 library(openssl)
 library(digest)
+options(stringsAsFactors=FALSE)
 
-errorCodes <- data.frame(code = 0:4,
-  message = c("Execution successful.",
-              "Could not connect to Postgres DB. Is Postgres down?",
-              "No baro files found in site folders. Are we connected to Active Directory?",
-              NA, #Write error from TryCatch will be used
-              NA #Write error from TryCatch will be used
-               ), stringsAsFactors=FALSE)
-
-kill = FALSE
-errorCode = 0
-success = FALSE
-
-log_code <- digest(now()) #Unique ID for the log batches
 
 #Are we running locally or on RStudio Connect?
   #We will check if a filepath that only exists on Connect exists.
@@ -57,7 +49,7 @@ marsDBCon <- dbPool(
     drv = RPostgres::Postgres(),
     host = "PWDMARSDBS1",
     port = 5434,
-    dbname = "liner",
+    dbname = "mars_prod",
     user= Sys.getenv("admin_uid"),
     password = Sys.getenv("admin_pwd"),
     timezone = NULL)
@@ -100,25 +92,8 @@ marsDBCon <- dbPool(
 	
 ```
 
-```{r Break Point 1 - Bad Connection, echo = FALSE, eval = kill}
-
-  # knitr::asis_output("# Script Results: Error\n")
-  # knitr::asis_output(paste("## Error Code:", errorCode, "\n"))
-  # knitr::asis_output(paste("## Error Message: ", errorCodes$message[errorCode+1]))
-  # 
-  # knitr::knit_exit()
-
-```
-
 ```{r Section 1 - Gathering baro data, include = TRUE, echo = FALSE}
  
-  ###Log: Gathering Baro Data
-  logMessage <- data.frame(date = as.Date(today()), hash = log_code,
-                           milestone = 2,
-                           exit_code = NA,
-                           note = "Searching for Baro Files")
-  # 
-  # dbWriteTable(marsDBCon, RPostgres::Id(schema = "log", table = "tbl_script_baro"), logMessage, append = TRUE, row.names=FALSE)
 
   #Fetch all host folders for baro data
   baro_rawfolders <- dbGetQuery(marsDBCon, "SELECT * FROM admin.tbl_baro_rawfolder") %>%
@@ -152,45 +127,48 @@ marsDBCon <- dbPool(
     foundfiles <- rbind(foundfiles, tempfiles)
   }
   
-  #################################
-  ####Error check - Found files?
-  #################################
-  if(nrow(foundfiles) == 0)
-  {
-    # There will be baro files always. If we find none, something is wrong
-    kill = TRUE
-    errorCode = 2
-  }
-
-  #Compute a variety of things relevant to the database
-  #First, whether the file is already in the database
-  filetable <- mutate(foundfiles, in_db = (filepath %in% fileswithdata$filepath))  %>%
-
-    #filter to only those files not in the database
-    filter(in_db == FALSE) %>%
-
-    #Find the first date in the files
-    mutate(firstDate = mdy_hms(firstDate(filepath), tz = "America/New_York"),
-           lastDate = mdy_hms(lastDate(filepath), tz = "America/New_York")) %>%
-
-    #Filter to only the new stuff; new year, new "new stuff" 2019-01-01 changed to 2021-01-01 (change made 2023-01-17)
-    filter(firstDate >= ymd("2021-01-01", tz = "America/New_York")) %>%
-
-    #Join them to the data frame showing the latest date for each baro in the database
-    left_join(latestdates, by = "smp_id") %>%
-
-    #Filter to only the files whose data are newer than the data in the database
-    #This is necessary because some sites have multiple baros, and the database uses only one
-    #So there can be files not in the rawfile table whose data is not relevant to us
-    filter(firstDate > latestdate | lastDate > latestdate)
-
-  #################################
-  ####Error check - Any new files?
-  #################################
-  if(nrow(filetable) == 0)
-  {
-    # If there are no new relevant files, we can stop now
-    kill = TRUE
-    errorCode = 0 #No error - this is a successful outcome
-    success <- TRUE
-  }
+  head(foundfiles)
+  # 
+  # #################################
+  # ####Error check - Found files?
+  # #################################
+  # if(nrow(foundfiles) == 0)
+  # {
+  #   # There will be baro files always. If we find none, something is wrong
+  #   kill = TRUE
+  #   errorCode = 2
+  # }
+  # 
+  # #Compute a variety of things relevant to the database
+  # #First, whether the file is already in the database
+  # filetable <- mutate(foundfiles, in_db = (filepath %in% fileswithdata$filepath))  %>%
+  # 
+  #   #filter to only those files not in the database
+  #   filter(in_db == FALSE) %>%
+  # 
+  #   #Find the first date in the files
+  #   mutate(firstDate = mdy_hms(firstDate(filepath), tz = "America/New_York"),
+  #          lastDate = mdy_hms(lastDate(filepath), tz = "America/New_York")) %>%
+  # 
+  #   #Filter to only the new stuff; new year, new "new stuff" 2019-01-01 changed to 2021-01-01 (change made 2023-01-17)
+  #   filter(firstDate >= ymd("2021-01-01", tz = "America/New_York")) %>%
+  # 
+  #   #Join them to the data frame showing the latest date for each baro in the database
+  #   left_join(latestdates, by = "smp_id") %>%
+  # 
+  #   #Filter to only the files whose data are newer than the data in the database
+  #   #This is necessary because some sites have multiple baros, and the database uses only one
+  #   #So there can be files not in the rawfile table whose data is not relevant to us
+  #   filter(firstDate > latestdate | lastDate > latestdate)
+  # 
+  # #################################
+  # ####Error check - Any new files?
+  # #################################
+  # if(nrow(filetable) == 0)
+  # {
+  #   # If there are no new relevant files, we can stop now
+  #   kill = TRUE
+  #   errorCode = 0 #No error - this is a successful outcome
+  #   success <- TRUE
+  # }
+```
